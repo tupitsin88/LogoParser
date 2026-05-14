@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -142,19 +143,75 @@ func (h *Handler) resolveLogPath(path string) (string, error) {
 }
 
 func (h *Handler) GetTopology(w http.ResponseWriter, r *http.Request) {
-	writeError(w, http.StatusNotImplemented, "topology endpoint is not implemented yet")
+	logID, err := parseID(r.PathValue("log_id"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid log id")
+		return
+	}
+	topology, err := storage.GetTopology(r.Context(), h.parse.db, logID)
+	if err != nil {
+		h.logger.Error("get topology failed", slog.Int64("log_id", logID), slog.Any("error", err))
+		writeStorageError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, topology)
 }
 
 func (h *Handler) GetNode(w http.ResponseWriter, r *http.Request) {
-	writeError(w, http.StatusNotImplemented, "node endpoint is not implemented yet")
+	nodeGUID := strings.TrimSpace(r.PathValue("node_guid"))
+	if nodeGUID == "" {
+		writeError(w, http.StatusBadRequest, "node guid is required")
+		return
+	}
+	node, err := storage.GetNode(r.Context(), h.parse.db, nodeGUID)
+	if err != nil {
+		h.logger.Error("get node failed", slog.String("node_guid", nodeGUID), slog.Any("error", err))
+		writeStorageError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, node)
 }
 
 func (h *Handler) GetPorts(w http.ResponseWriter, r *http.Request) {
-	writeError(w, http.StatusNotImplemented, "ports endpoint is not implemented yet")
+	nodeGUID := strings.TrimSpace(r.PathValue("node_guid"))
+	if nodeGUID == "" {
+		writeError(w, http.StatusBadRequest, "node guid is required")
+		return
+	}
+	ports, err := storage.GetPortsByNode(r.Context(), h.parse.db, nodeGUID)
+	if err != nil {
+		h.logger.Error("get ports failed", slog.String("node_guid", nodeGUID), slog.Any("error", err))
+		writeStorageError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, ports)
 }
 
 func (h *Handler) GetLog(w http.ResponseWriter, r *http.Request) {
-	writeError(w, http.StatusNotImplemented, "log endpoint is not implemented yet")
+	logID, err := parseID(r.PathValue("log_id"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid log id")
+		return
+	}
+	log, err := storage.GetLog(r.Context(), h.parse.db, logID)
+	if err != nil {
+		h.logger.Error("get log failed", slog.Int64("log_id", logID), slog.Any("error", err))
+		writeStorageError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, log)
+}
+
+func parseID(value string) (int64, error) {
+	return strconv.ParseInt(value, 10, 64)
+}
+
+func writeStorageError(w http.ResponseWriter, err error) {
+	if errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "not found")
+		return
+	}
+	writeError(w, http.StatusInternalServerError, "internal error")
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {
