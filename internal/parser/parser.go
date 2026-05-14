@@ -70,6 +70,9 @@ func readSections(path string) (map[string][]string, error) {
 			continue
 		}
 		if strings.HasPrefix(line, "START_") {
+			if current != "" {
+				return nil, fmt.Errorf("section %s is not closed before line %d", current, lineNumber+1)
+			}
 			current = strings.TrimPrefix(line, "START_")
 			sections[current] = nil
 			continue
@@ -267,8 +270,7 @@ func mergeSharpInfo(infos []domain.NodeInfo, sharpInfos map[string]sharpInfo) []
 	for guid, sharp := range sharpInfos {
 		index, ok := indexes[guid]
 		if !ok {
-			infos = append(infos, domain.NodeInfo{NodeGUID: guid})
-			index = len(infos) - 1
+			continue
 		}
 		infos[index].Endianness = sharp.Endianness
 		infos[index].EnableEndiannessPerJob = sharp.EnableEndiannessPerJob

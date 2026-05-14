@@ -203,7 +203,14 @@ func (h *Handler) GetLog(w http.ResponseWriter, r *http.Request) {
 }
 
 func parseID(value string) (int64, error) {
-	return strconv.ParseInt(value, 10, 64)
+	id, err := strconv.ParseInt(value, 10, 64)
+	if err != nil {
+		return 0, err
+	}
+	if id <= 0 {
+		return 0, errors.New("id must be positive")
+	}
+	return id, nil
 }
 
 func writeStorageError(w http.ResponseWriter, err error) {
