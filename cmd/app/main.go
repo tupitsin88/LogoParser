@@ -12,6 +12,7 @@ import (
 
 	"github.com/tupitsin88/LogsParser/internal/config"
 	"github.com/tupitsin88/LogsParser/internal/httpapi"
+	"github.com/tupitsin88/LogsParser/internal/storage"
 )
 
 func main() {
@@ -19,6 +20,22 @@ func main() {
 	logger := newLogger(cfg.LogLevel)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	db, err := storage.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		logger.Error("database connection failed", slog.Any("error", err))
+		os.Exit(1)
+	}
+	defer func() {
+		if err := db.Close(); err != nil {
+			logger.Error("database close failed", slog.Any("error", err))
+		}
+	}()
+
+	if err := storage.Migrate(ctx, db, config.MigrationsDir()); err != nil {
+		logger.Error("database migration failed", slog.Any("error", err))
+		os.Exit(1)
+	}
 
 	handler := httpapi.NewHandler(logger)
 	server := &http.Server{

@@ -2,7 +2,7 @@ FROM golang:1.25-alpine AS builder
 
 WORKDIR /src
 
-COPY go.mod ./
+COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
@@ -13,9 +13,11 @@ FROM alpine:3.22
 WORKDIR /app
 
 COPY --from=builder /bin/logsparser /app/logsparser
+COPY migrations /app/migrations
 
 ENV PORT=8080
 ENV DATA_DIR=/app/data
+ENV MIGRATIONS_DIR=/app/migrations
 
 EXPOSE 8080
 

@@ -9,6 +9,8 @@ const (
 	defaultDataDir     = "data"
 )
 
+const defaultMigrationsDir = "migrations"
+
 type Config struct {
 	Port        string
 	DatabaseURL string
@@ -23,6 +25,10 @@ func Load() Config {
 		LogLevel:    getEnv("LOG_LEVEL", defaultLogLevel),
 		DataDir:     getEnv("DATA_DIR", defaultDataDir),
 	}
+}
+
+func MigrationsDir() string {
+	return getEnv("MIGRATIONS_DIR", defaultMigrationsDir)
 }
 
 func getEnv(key, fallback string) string {
