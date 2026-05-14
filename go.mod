@@ -1,3 +1,3 @@
-module github.com/tupitsin88/LogoParser
+module github.com/tupitsin88/LogsParser
 
 go 1.25.0
