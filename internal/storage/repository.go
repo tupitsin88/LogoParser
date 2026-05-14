@@ -48,7 +48,7 @@ func SaveParsedData(ctx context.Context, db *sql.DB, logID int64, nodes []domain
 }
 
 func MarkLogFailed(ctx context.Context, db *sql.DB, logID int64, message string) error {
-	_, err := db.ExecContext(ctx, `
+	result, err := db.ExecContext(ctx, `
 		UPDATE logs
 		SET status = $2,
 			error_message = $3,
@@ -57,6 +57,13 @@ func MarkLogFailed(ctx context.Context, db *sql.DB, logID int64, message string)
 	`, logID, domain.LogStatusFailed, message)
 	if err != nil {
 		return fmt.Errorf("mark log failed: %w", err)
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("check failed log update: %w", err)
+	}
+	if rows == 0 {
+		return fmt.Errorf("log %d not found", logID)
 	}
 	return nil
 }

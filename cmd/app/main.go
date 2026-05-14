@@ -37,7 +37,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	handler := httpapi.NewHandler(logger)
+	handler := httpapi.NewHandler(logger, db, cfg.DataDir)
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
 		Handler:           httpapi.NewRouter(handler),
