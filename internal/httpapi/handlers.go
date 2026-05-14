@@ -69,7 +69,7 @@ func (h *Handler) ParseLog(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "create log failed")
 		return
 	}
-	result, err := parser.ParseDir(r.Context(), logPath)
+	result, err := parser.ParsePath(r.Context(), logPath)
 	if err != nil {
 		h.logger.Error("parse log failed", slog.Int64("log_id", logID), slog.Any("error", err))
 		if markErr := h.markLogFailed(logID, err.Error()); markErr != nil {

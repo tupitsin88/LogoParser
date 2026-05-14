@@ -1,9 +1,14 @@
 package parser
 
 import (
+	"archive/tar"
+	"archive/zip"
+	"compress/gzip"
 	"context"
 	"encoding/csv"
 	"fmt"
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -21,6 +26,35 @@ type Result struct {
 	Nodes     []domain.Node
 	Ports     []domain.Port
 	NodeInfos []domain.NodeInfo
+}
+
+func ParsePath(ctx context.Context, path string) (Result, error) {
+	if err := ctx.Err(); err != nil {
+		return Result{}, err
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return Result{}, fmt.Errorf("check log path: %w", err)
+	}
+	if info.IsDir() {
+		return ParseDir(ctx, path)
+	}
+	if !isSupportedArchive(path) {
+		return Result{}, fmt.Errorf("unsupported log path %s: want directory or archive", filepath.Base(path))
+	}
+	tempDir, err := os.MkdirTemp("", "logsparser-archive-*")
+	if err != nil {
+		return Result{}, fmt.Errorf("create temp dir: %w", err)
+	}
+	defer os.RemoveAll(tempDir)
+	if err := extractArchive(ctx, path, tempDir); err != nil {
+		return Result{}, err
+	}
+	logDir, err := findLogDir(tempDir)
+	if err != nil {
+		return Result{}, err
+	}
+	return ParseDir(ctx, logDir)
 }
 
 func ParseDir(ctx context.Context, dir string) (Result, error) {
@@ -55,6 +89,156 @@ func ParseDir(ctx context.Context, dir string) (Result, error) {
 		Ports:     ports,
 		NodeInfos: infos,
 	}, nil
+}
+
+func isSupportedArchive(path string) bool {
+	path = strings.ToLower(path)
+	return strings.HasSuffix(path, ".zip") || strings.HasSuffix(path, ".tar") || strings.HasSuffix(path, ".tar.gz") || strings.HasSuffix(path, ".tgz")
+}
+
+func extractArchive(ctx context.Context, path string, dest string) error {
+	lowerPath := strings.ToLower(path)
+	switch {
+	case strings.HasSuffix(lowerPath, ".zip"):
+		return extractZip(ctx, path, dest)
+	case strings.HasSuffix(lowerPath, ".tar"):
+		return extractTar(ctx, path, dest, false)
+	case strings.HasSuffix(lowerPath, ".tar.gz") || strings.HasSuffix(lowerPath, ".tgz"):
+		return extractTar(ctx, path, dest, true)
+	default:
+		return fmt.Errorf("unsupported archive format: %s", filepath.Base(path))
+	}
+}
+
+func extractZip(ctx context.Context, path string, dest string) error {
+	reader, err := zip.OpenReader(path)
+	if err != nil {
+		return fmt.Errorf("open zip archive: %w", err)
+	}
+	defer reader.Close()
+	for _, file := range reader.File {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		target, err := archiveTarget(dest, file.Name)
+		if err != nil {
+			return err
+		}
+		if file.FileInfo().IsDir() {
+			if err := os.MkdirAll(target, 0755); err != nil {
+				return fmt.Errorf("create archive dir: %w", err)
+			}
+			continue
+		}
+		source, err := file.Open()
+		if err != nil {
+			return fmt.Errorf("open zip file %s: %w", file.Name, err)
+		}
+		err = writeArchiveFile(target, file.Mode(), source)
+		source.Close()
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func extractTar(ctx context.Context, path string, dest string, gzipped bool) error {
+	file, err := os.Open(path)
+	if err != nil {
+		return fmt.Errorf("open tar archive: %w", err)
+	}
+	defer file.Close()
+	var source io.Reader = file
+	if gzipped {
+		gzipReader, err := gzip.NewReader(file)
+		if err != nil {
+			return fmt.Errorf("open gzip archive: %w", err)
+		}
+		defer gzipReader.Close()
+		source = gzipReader
+	}
+	reader := tar.NewReader(source)
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		header, err := reader.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return fmt.Errorf("read tar archive: %w", err)
+		}
+		target, err := archiveTarget(dest, header.Name)
+		if err != nil {
+			return err
+		}
+		switch header.Typeflag {
+		case tar.TypeDir:
+			if err := os.MkdirAll(target, 0755); err != nil {
+				return fmt.Errorf("create archive dir: %w", err)
+			}
+		case tar.TypeReg:
+			if err := writeArchiveFile(target, os.FileMode(header.Mode), reader); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func archiveTarget(dest string, name string) (string, error) {
+	cleanName := filepath.Clean(name)
+	if cleanName == "." || filepath.IsAbs(cleanName) || cleanName == ".." || strings.HasPrefix(cleanName, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("bad archive path: %s", name)
+	}
+	target := filepath.Join(dest, cleanName)
+	rel, err := filepath.Rel(dest, target)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("bad archive path: %s", name)
+	}
+	return target, nil
+}
+
+func writeArchiveFile(target string, mode fs.FileMode, source io.Reader) error {
+	if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
+		return fmt.Errorf("create archive file dir: %w", err)
+	}
+	perm := mode.Perm()
+	if perm == 0 {
+		perm = 0644
+	}
+	file, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, perm)
+	if err != nil {
+		return fmt.Errorf("create archive file: %w", err)
+	}
+	defer file.Close()
+	if _, err := io.Copy(file, source); err != nil {
+		return fmt.Errorf("write archive file: %w", err)
+	}
+	return nil
+}
+
+func findLogDir(root string) (string, error) {
+	var result string
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if result != "" || entry.IsDir() || entry.Name() != dbCSVFile {
+			return nil
+		}
+		result = filepath.Dir(path)
+		return nil
+	})
+	if err != nil {
+		return "", fmt.Errorf("find log files: %w", err)
+	}
+	if result == "" {
+		return "", fmt.Errorf("archive has no %s", dbCSVFile)
+	}
+	return result, nil
 }
 
 func readSections(path string) (map[string][]string, error) {
