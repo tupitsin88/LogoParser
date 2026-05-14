@@ -10,8 +10,8 @@ import (
 	"syscall"
 	"time"
 
-	"logoparser/internal/config"
-	"logoparser/internal/httpapi"
+	"github.com/tupitsin88/LogoParser/internal/config"
+	"github.com/tupitsin88/LogoParser/internal/httpapi"
 )
 
 func main() {

@@ -4,7 +4,7 @@ import "os"
 
 const (
 	defaultPort        = "8080"
-	defaultDatabaseURL = "postgres://postgres:postgres@localhost:5632/logoparser?sslmode=disable"
+	defaultDatabaseURL = "postgres://postgres:postgres@localhost:5632/logsparser?sslmode=disable"
 	defaultLogLevel    = "info"
 	defaultDataDir     = "data"
 )
