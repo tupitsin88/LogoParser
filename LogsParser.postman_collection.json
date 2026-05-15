@@ -1,0 +1,180 @@
+{
+  "info": {
+    "name": "LogsParser API",
+    "description": "Basic API checks for LogsParser test task.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8008"
+    },
+    {
+      "key": "log_path",
+      "value": "log.zip"
+    },
+    {
+      "key": "log_id",
+      "value": "1"
+    },
+    {
+      "key": "node_guid",
+      "value": "0xswitch1"
+    }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/health"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test('service is ok', function () {",
+              "    pm.expect(pm.response.json().status).to.eql('ok');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Parse log archive",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "text/plain"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{{log_path}}"
+        },
+        "url": "{{base_url}}/api/v1/parse/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test('log_id exists', function () {",
+              "    const body = pm.response.json();",
+              "    pm.expect(body.log_id).to.be.a('number');",
+              "    pm.collectionVariables.set('log_id', body.log_id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Get log meta",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/v1/log/{{log_id}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test('log is parsed', function () {",
+              "    const body = pm.response.json();",
+              "    pm.expect(body.Status).to.eql('parsed');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Get topology",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/v1/topology/{{log_id}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test('topology has nodes', function () {",
+              "    const body = pm.response.json();",
+              "    pm.expect(body.Nodes).to.be.an('array').that.is.not.empty;",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Get node",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/v1/node/{{node_guid}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test('node guid matches', function () {",
+              "    const body = pm.response.json();",
+              "    pm.expect(body.GUID).to.eql(pm.collectionVariables.get('node_guid'));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Get node ports",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/v1/port/{{node_guid}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test('ports returned', function () {",
+              "    pm.expect(pm.response.json()).to.be.an('array').that.is.not.empty;",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
